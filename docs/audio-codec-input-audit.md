@@ -17,7 +17,6 @@
 开发接口与验证要求见 [音频设计](../main/audio/README.md#board-input-layouts)。
 
 ## 修改前审计：范围与结论
-
 检查了 `main/audio/`、全部板级 codec、`GetAudioCodec()` 构造参数、自定义派生类，以及所有 `input_channels_` / `input_reference_` 赋值。覆盖 150 个带 `config.json` 的板级目录，另包括 `kevin/sp-v3-dev` 和 `lilygo/t-display-p4` 两个源码目录，共 152 个目录。一个目录可能有多个配置或硬件版本；本表不把目录数当成发布固件数量。
 
 格式描述的是 codec 向音频引擎声明的数据语义；小资源芯片可能使用 LiteAudioEngine，并不实际创建 AFE。I2S slot 数、ADC 物理输入数与上层 mic 数不能混为一谈。`MR` 声明也不证明参考输入的接线、波形与时序经过实机验证。
