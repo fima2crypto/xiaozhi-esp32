@@ -23,6 +23,7 @@
 #include "lvgl_image.h"
 #include "lvgl_theme.h"
 #include "settings.h"
+#include "esp32_music.h"
 
 #define TAG "MCP"
 
@@ -66,6 +67,35 @@ void McpServer::AddCommonTools() {
                 codec->SetOutputVolume(properties["volume"].value<int>());
                 return true;
             });
+
+    auto music = board.GetMusic();
+    if (music) {
+        AddTool("self.music.play_song",
+            "Phát bài hát đã chỉ định. Khi người dùng yêu cầu phát nhạc hoặc mở bài hát, công cụ này sẽ tự động lấy thông tin bài hát và phát trực tuyến trên thiết bị.\n"
+            "Tham số:\n"
+            "  `song_name`: Tên bài hát (bắt buộc)\n"
+            "  `artist_name`: Tên ca sĩ (tùy chọn, mặc định là chuỗi trống)\n",
+            PropertyList({
+                Property("song_name", kPropertyTypeString),
+                Property("artist_name", kPropertyTypeString, "")
+            }),
+            [music](const PropertyList& properties) -> ReturnValue {
+                auto song_name = properties["song_name"].value<std::string>();
+                auto artist_name = properties["artist_name"].value<std::string>();
+                if (!music->Download(song_name, artist_name)) {
+                    return "{\"success\": false, \"message\": \"Không thể lấy được bài nhạc\"}";
+                }
+                return "{\"success\": true, \"message\": \"Bắt đầu phát nhạc\"}";
+            });
+
+        AddTool("self.music.stop_song",
+            "Dừng phát bài hát hiện tại khi người dùng yêu cầu tắt nhạc hoặc dừng nhạc.",
+            PropertyList(),
+            [music](const PropertyList& properties) -> ReturnValue {
+                music->StopStreaming();
+                return "{\"success\": true, \"message\": \"Đã dừng phát nhạc\"}";
+            });
+    }      
 
     auto backlight = board.GetBacklight();
     if (backlight) {

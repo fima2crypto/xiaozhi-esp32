@@ -15,6 +15,8 @@
 #include "backlight.h"
 #include "camera.h"
 #include "assets.h"
+#include "music.h"
+
 
 /**
  * Network events for unified callback
@@ -55,7 +57,10 @@ private:
 
 protected:
     Board();
-    std::string GenerateUuid();
+    std::string GenerateUuid(); 
+    
+    Music* music_ = nullptr;
+
 
     // The "system" block of GetDeviceStatusJson. Shared, so the answer does not depend
     // on which network stack a board happens to be built on.
@@ -89,11 +94,16 @@ public:
     virtual void SetPowerSaveLevel(PowerSaveLevel level) = 0;
     virtual std::string GetBoardJson() = 0;
     virtual std::string GetDeviceStatusJson() = 0;
+    virtual Music* GetMusic() { return music_; }
+
+
 };
 
 #define DECLARE_BOARD(BOARD_CLASS_NAME) \
 void* create_board() { \
     return new BOARD_CLASS_NAME(); \
 }
+
+
 
 #endif // BOARD_H

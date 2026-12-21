@@ -8,6 +8,8 @@
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_random.h>
+#include "esp32_music.h"
+
 
 #define TAG "Board"
 
@@ -17,7 +19,9 @@ Board::Board() {
     if (uuid_.empty()) {
         uuid_ = GenerateUuid();
         settings.SetString("uuid", uuid_);
-    }
+    } 
+    music_ = new Esp32Music();
+
     ESP_LOGI(TAG, "UUID=%s SKU=%s", uuid_.c_str(), BOARD_NAME);
 }
 
