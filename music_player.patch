@@ -1,0 +1,191 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 6c25c6a..b68f929 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -4,6 +4,7 @@ set(SOURCES "audio/audio_codec.cc"
+             "audio/audio_service.cc"
+             "audio/demuxer/ogg_demuxer.cc"
+             "notify/notify_player.cc"
++            "music/music_player.cc"
+             "audio/codecs/no_audio_codec.cc"
+             "audio/codecs/box_audio_codec.cc"
+             "audio/codecs/es8311_audio_codec.cc"
+diff --git a/main/application.cc b/main/application.cc
+index ca05ec2..a4289e9 100644
+--- a/main/application.cc
++++ b/main/application.cc
+@@ -1,4 +1,5 @@
+ #include "application.h"
++#include "music/music_player.h"
+ #include "assets.h"
+ #include "assets/lang_config.h"
+ #include "audio_codec.h"
+@@ -119,6 +120,7 @@ void Application::Initialize() {
+     auto& mcp_server = McpServer::GetInstance();
+     mcp_server.AddCommonTools();
+     mcp_server.AddUserOnlyTools();
++    RegisterMusicTool();
+     // Registration is complete here, so this is the only place the whole inventory exists.
+     // It is logged because a server that accepts a bounded number of tools drops the rest
+     // quietly: the only sign on this device was an alert at boot and a sad face, which is
+diff --git a/main/application.h b/main/application.h
+index cd92b44..33f2702 100644
+--- a/main/application.h
++++ b/main/application.h
+@@ -119,6 +119,11 @@ public:
+     void SetAecMode(AecMode mode);
+     AecMode GetAecMode() const { return aec_mode_; }
+     void PlaySound(const std::string_view& sound);
++    void PlayMusic(std::string url, std::string title) {
++        Schedule([this, url = std::move(url), title = std::move(title)]() {
++            StartNotification(url, {NotifySubtitle{0, title}});
++        });
++    }
+     AudioService& GetAudioService() { return audio_service_; }
+     
+     /**
+diff --git a/main/music/music_player.cc b/main/music/music_player.cc
+new file mode 100644
+index 0000000..01126fa
+--- /dev/null
++++ b/main/music/music_player.cc
+@@ -0,0 +1,122 @@
++#include "music_player.h"
++
++#include <cJSON.h>
++#include <esp_log.h>
++#include <freertos/FreeRTOS.h>
++#include <freertos/task.h>
++
++#include <atomic>
++#include <cstdio>
++#include <string>
++
++#include "application.h"
++#include "board.h"
++#include "mcp_server.h"
++
++#define TAG "MusicPlayer"
++
++namespace {
++
++std::atomic<bool> busy{false};
++
++std::string UrlEncode(const std::string& in) {
++    std::string out;
++    for (unsigned char c : in) {
++        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
++            out += c;
++        } else {
++            char hex[4];
++            snprintf(hex, sizeof(hex), "%%%02X", c);
++            out += hex;
++        }
++    }
++    return out;
++}
++
++bool Search(const std::string& query, std::string& url, std::string& title) {
++    auto http = Board::GetInstance().GetNetwork()->CreateHttp(0);
++    if (!http) {
++        return false;
++    }
++    http->SetTimeout(20000);
++    http->SetHeader("X-Api-Key", MUSIC_API_KEY);
++    if (!http->Open("GET", std::string(MUSIC_API_URL) + "?q=" + UrlEncode(query))) {
++        return false;
++    }
++    auto status = http->GetStatusCode();
++    if (!status || *status != 200) {
++        http->Close();
++        return false;
++    }
++    std::string body = http->ReadAll();
++    http->Close();
++
++    cJSON* root = cJSON_Parse(body.c_str());
++    cJSON* u = cJSON_GetObjectItem(root, "url");
++    cJSON* t = cJSON_GetObjectItem(root, "title");
++    bool ok = cJSON_IsString(u) && cJSON_IsString(t);
++    if (ok) {
++        url = u->valuestring;
++        title = t->valuestring;
++    }
++    cJSON_Delete(root);
++    return ok;
++}
++
++// Chờ trợ lý nói xong, đóng phiên trò chuyện, rồi mới phát
++void PlayWhenIdle(const std::string& url, const std::string& title) {
++    auto& app = Application::GetInstance();
++    int listening_ms = 0;
++    for (int waited = 0; waited < 30000; waited += 200) {
++        vTaskDelay(pdMS_TO_TICKS(200));
++        auto state = app.GetDeviceState();
++        if (state == kDeviceStateIdle) {
++            app.PlayMusic(url, title);
++            return;
++        }
++        listening_ms = state == kDeviceStateListening ? listening_ms + 200 : 0;
++        if (listening_ms == 3000) {
++            app.ToggleChatState();  // đang nghe -> đóng kênh -> rảnh
++        }
++    }
++    ESP_LOGW(TAG, "Device still busy, song dropped");
++}
++
++void Worker(void* arg) {
++    {
++        auto* query = static_cast<std::string*>(arg);
++        std::string url, title;
++        if (Search(*query, url, title)) {
++            PlayWhenIdle(url, title);
++        } else {
++            ESP_LOGW(TAG, "Song not found or server error");
++            auto& app = Application::GetInstance();
++            app.Schedule([&app]() { app.Alert("Music", "Không tìm được bài hát", "sad"); });
++        }
++        delete query;
++    }
++    busy = false;
++    vTaskDelete(nullptr);
++}
++
++}  // namespace
++
++void RegisterMusicTool() {
++    McpServer::GetInstance().AddTool(
++        "self.music.play",
++        "Play a song when the user asks for music. `query` is the song title and/or artist, "
++        "keep Vietnamese diacritics. Playback starts after you finish a very short reply.",
++        PropertyList({Property("query", kPropertyTypeString)}),
++        [](const PropertyList& properties) -> ReturnValue {
++            if (busy.exchange(true)) {
++                return false;
++            }
++            auto* query = new std::string(properties["query"].value<std::string>());
++            if (xTaskCreate(Worker, "music_search", 6144, query, 3, nullptr) != pdPASS) {
++                delete query;
++                busy = false;
++                return false;
++            }
++            return true;
++        });
++}
+diff --git a/main/music/music_player.h b/main/music/music_player.h
+new file mode 100644
+index 0000000..e7547bd
+--- /dev/null
++++ b/main/music/music_player.h
+@@ -0,0 +1,11 @@
++#ifndef MUSIC_PLAYER_H_
++#define MUSIC_PLAYER_H_
++
++// SỬA 2 dòng này theo server của bạn
++#define MUSIC_API_URL "http://192.168.1.10:8000/search"
++#define MUSIC_API_KEY "doi-khoa-nay"
++
++// Đăng ký công cụ MCP "self.music.play"
++void RegisterMusicTool();
++
++#endif  // MUSIC_PLAYER_H_

@@ -119,6 +119,11 @@ public:
     void SetAecMode(AecMode mode);
     AecMode GetAecMode() const { return aec_mode_; }
     void PlaySound(const std::string_view& sound);
+    void PlayMusic(std::string url, std::string title) {
+        Schedule([this, url = std::move(url), title = std::move(title)]() {
+            StartNotification(url, {NotifySubtitle{0, title}});
+        });
+    }
     AudioService& GetAudioService() { return audio_service_; }
     
     /**
