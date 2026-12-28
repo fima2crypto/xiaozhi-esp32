@@ -1456,12 +1456,14 @@ function(build_default_assets_bin)
         VERBATIM
     )
 
-    # Replace five emoji with custom baby images
-    set(BABY_NEUTRAL "${PROJECT_DIR}/assets/baby_emoji/neutral.png")
-    set(BABY_HAPPY "${PROJECT_DIR}/assets/baby_emoji/happy.png")
-    set(BABY_LAUGHING "${PROJECT_DIR}/assets/baby_emoji/laughing.png")
-    set(BABY_SAD "${PROJECT_DIR}/assets/baby_emoji/sad.png")
-    set(BABY_ANGRY "${PROJECT_DIR}/assets/baby_emoji/angry.png")
+    # Prefer animated GIFs when present; retain PNG fallback during asset preparation.
+    foreach(EMOTION neutral happy laughing sad angry)
+        set(BABY_${EMOTION} "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.png")
+        set(BABY_${EMOTION}_GIF "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.gif")
+        if(EXISTS "${BABY_${EMOTION}_GIF}")
+            set(BABY_${EMOTION} "${BABY_${EMOTION}_GIF}")
+        endif()
+    endforeach()
 
     set(GENERATED_ASSETS_BABY_BIN
         "${CMAKE_BINARY_DIR}/generated_assets_baby.bin")
