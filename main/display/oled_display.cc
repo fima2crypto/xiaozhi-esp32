@@ -102,6 +102,7 @@ void OledDisplay::SetupUI() {
     }
 }
 
+
 OledDisplay::~OledDisplay() {
     if (content_ != nullptr) {
         lv_obj_del(content_);

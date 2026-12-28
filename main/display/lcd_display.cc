@@ -1208,9 +1208,20 @@ bool LcdDisplay::SetEmotion(const char* emotion) {
         }
         return false;
     }
+    //hungtv5
+    //auto emoji_collection = static_cast<LvglTheme*>(current_theme_)->emoji_collection();
+    //auto image = emoji_collection != nullptr ? emoji_collection->GetEmojiImage(emotion) : nullptr;
+
+    ESP_LOGI(TAG, "SetEmotion requested: '%s'", emotion);
 
     auto emoji_collection = static_cast<LvglTheme*>(current_theme_)->emoji_collection();
     auto image = emoji_collection != nullptr ? emoji_collection->GetEmojiImage(emotion) : nullptr;
+
+    ESP_LOGI(TAG, "Custom emoji lookup: %s",
+         image != nullptr ? "FOUND" : "NOT FOUND");
+
+    // end hungtv5
+         
     if (image == nullptr) {
         auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
         const char* utf8 = noto_emoji_get_utf8(emotion);

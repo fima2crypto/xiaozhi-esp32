@@ -1447,7 +1447,7 @@ function(build_default_assets_bin)
         list(APPEND BUILD_ARGS "--max_size" "${assets_partition_size}")
     endif()
 
-    # Create custom command to build assets
+    # Build original default assets
     add_custom_command(
         OUTPUT ${GENERATED_ASSETS_BIN}
         COMMAND python ${PROJECT_DIR}/scripts/build_default_assets.py ${BUILD_ARGS}
@@ -1456,15 +1456,48 @@ function(build_default_assets_bin)
         VERBATIM
     )
 
-    # Create target for generated assets
-    add_custom_target(generated_default_assets ALL
-        DEPENDS ${GENERATED_ASSETS_BIN}
+    # Replace five emoji with custom baby images
+    set(BABY_NEUTRAL "${PROJECT_DIR}/assets/baby_emoji/neutral.png")
+    set(BABY_HAPPY "${PROJECT_DIR}/assets/baby_emoji/happy.png")
+    set(BABY_LAUGHING "${PROJECT_DIR}/assets/baby_emoji/laughing.png")
+    set(BABY_SAD "${PROJECT_DIR}/assets/baby_emoji/sad.png")
+    set(BABY_ANGRY "${PROJECT_DIR}/assets/baby_emoji/angry.png")
+
+    set(GENERATED_ASSETS_BABY_BIN
+        "${CMAKE_BINARY_DIR}/generated_assets_baby.bin")
+
+    add_custom_command(
+        OUTPUT "${GENERATED_ASSETS_BABY_BIN}"
+        COMMAND python "${PROJECT_DIR}/scripts/replace_baby_emoji.py"
+            --input "${GENERATED_ASSETS_BIN}"
+            --neutral "${BABY_NEUTRAL}"
+            --happy "${BABY_HAPPY}"
+            --laughing "${BABY_LAUGHING}"
+            --sad "${BABY_SAD}"
+            --angry "${BABY_ANGRY}"
+            --output "${GENERATED_ASSETS_BABY_BIN}"
+            --max-size "${assets_partition_size}"
+        DEPENDS
+            "${GENERATED_ASSETS_BIN}"
+            "${PROJECT_DIR}/scripts/replace_baby_emoji.py"
+            "${BABY_NEUTRAL}"
+            "${BABY_HAPPY}"
+            "${BABY_LAUGHING}"
+            "${BABY_SAD}"
+            "${BABY_ANGRY}"
+        COMMENT "Replacing five emoji with custom baby images"
+        VERBATIM
     )
 
-    # Set the generated file path in parent scope
-    set(GENERATED_ASSETS_LOCAL_FILE ${GENERATED_ASSETS_BIN} PARENT_SCOPE)
+    add_custom_target(generated_default_assets ALL
+        DEPENDS "${GENERATED_ASSETS_BABY_BIN}"
+    )
 
-    message(STATUS "Default assets build configured: ${GENERATED_ASSETS_BIN}")
+    set(GENERATED_ASSETS_LOCAL_FILE
+        "${GENERATED_ASSETS_BABY_BIN}" PARENT_SCOPE)
+
+    message(STATUS
+        "Default baby assets build configured: ${GENERATED_ASSETS_BABY_BIN}")
 endfunction()
 
 
@@ -1561,6 +1594,10 @@ if ("${size}" AND "${offset}")
         # Build default assets based on configuration
         build_default_assets_bin()
         esptool_py_flash_to_partition(flash "assets" "${GENERATED_ASSETS_LOCAL_FILE}")
+
+         # Ensure baby assets are generated before flashing
+        add_dependencies(flash generated_default_assets)
+
         message(STATUS "Generated default assets flash configured: ${GENERATED_ASSETS_LOCAL_FILE} -> assets partition")
     elseif(CONFIG_FLASH_CUSTOM_ASSETS)
         # Flash custom assets
