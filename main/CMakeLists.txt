@@ -1457,14 +1457,30 @@ function(build_default_assets_bin)
     )
 
     # Prefer animated GIFs when present; retain PNG fallback during asset preparation.
+   
+   # foreach(EMOTION neutral happy laughing sad angry)
+    #    set(BABY_${EMOTION} "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.png")
+     #   #set(BABY_${EMOTION}_GIF "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.gif")
+      #  set(BABY_${EMOTION}_GIF "${PROJECT_DIR}/assets/baby_emoji/gif_transparent/${EMOTION}.gif")
+       # if(EXISTS "${BABY_${EMOTION}_GIF}")
+        #    set(BABY_${EMOTION} "${BABY_${EMOTION}_GIF}")
+        #endif()
+    #endforeach()
     foreach(EMOTION neutral happy laughing sad angry)
-        set(BABY_${EMOTION} "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.png")
-        set(BABY_${EMOTION}_GIF "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.gif")
-        if(EXISTS "${BABY_${EMOTION}_GIF}")
-            set(BABY_${EMOTION} "${BABY_${EMOTION}_GIF}")
+        string(TOUPPER "${EMOTION}" EMOTION_UPPER)
+
+        set(BABY_${EMOTION_UPPER}
+            "${PROJECT_DIR}/assets/baby_emoji/${EMOTION}.png")
+
+        set(BABY_${EMOTION_UPPER}_GIF
+            "${PROJECT_DIR}/assets/baby_emoji/gif_transparent/${EMOTION}.gif")
+
+        if(EXISTS "${BABY_${EMOTION_UPPER}_GIF}")
+            set(BABY_${EMOTION_UPPER}
+                "${BABY_${EMOTION_UPPER}_GIF}")
         endif()
     endforeach()
-
+    
     set(GENERATED_ASSETS_BABY_BIN
         "${CMAKE_BINARY_DIR}/generated_assets_baby.bin")
 
