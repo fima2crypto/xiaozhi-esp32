@@ -1,17 +1,21 @@
 #include "music_player.h"
 
-#include <cJSON.h>
+#include "music_service.h"
+
+
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include <atomic>
-#include <cstdio>
+
 #include <string>
 
 #include "application.h"
-#include "board.h"
+
 #include "mcp_server.h"
+
+
 
 #define TAG "MusicPlayer"
 
@@ -19,49 +23,7 @@ namespace {
 
 std::atomic<bool> busy{false};
 
-std::string UrlEncode(const std::string& in) {
-    std::string out;
-    for (unsigned char c : in) {
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            out += c;
-        } else {
-            char hex[4];
-            snprintf(hex, sizeof(hex), "%%%02X", c);
-            out += hex;
-        }
-    }
-    return out;
-}
 
-bool Search(const std::string& query, std::string& url, std::string& title) {
-    auto http = Board::GetInstance().GetNetwork()->CreateHttp(0);
-    if (!http) {
-        return false;
-    }
-    http->SetTimeout(20000);
-    http->SetHeader("X-Api-Key", MUSIC_API_KEY);
-    if (!http->Open("GET", std::string(MUSIC_API_URL) + "?q=" + UrlEncode(query))) {
-        return false;
-    }
-    auto status = http->GetStatusCode();
-    if (!status || *status != 200) {
-        http->Close();
-        return false;
-    }
-    std::string body = http->ReadAll();
-    http->Close();
-
-    cJSON* root = cJSON_Parse(body.c_str());
-    cJSON* u = cJSON_GetObjectItem(root, "url");
-    cJSON* t = cJSON_GetObjectItem(root, "title");
-    bool ok = cJSON_IsString(u) && cJSON_IsString(t);
-    if (ok) {
-        url = u->valuestring;
-        title = t->valuestring;
-    }
-    cJSON_Delete(root);
-    return ok;
-}
 
 // Chờ trợ lý nói xong, đóng phiên trò chuyện, rồi mới phát
 void PlayWhenIdle(const std::string& url, const std::string& title) {
@@ -83,22 +45,23 @@ void PlayWhenIdle(const std::string& url, const std::string& title) {
 }
 
 void Worker(void* arg) {
-    {
-        auto* query = static_cast<std::string*>(arg);
-        std::string url, title;
-        if (Search(*query, url, title)) {
-            PlayWhenIdle(url, title);
-        } else {
-            ESP_LOGW(TAG, "Song not found or server error");
-            auto& app = Application::GetInstance();
-            app.Schedule([&app]() { app.Alert("Music", "Không tìm được bài hát", "sad"); });
-        }
-        delete query;
+    auto* query = static_cast<std::string*>(arg);
+
+    MusicTrack track;
+    if (SearchMusic(*query, track)) {
+        PlayWhenIdle(track.url, track.title);
+    } else {
+        ESP_LOGW(TAG, "Song not found or server error");
+        auto& app = Application::GetInstance();
+        app.Schedule([&app]() {
+            app.Alert("Music", "Không tìm được bài hát", "sad");
+        });
     }
+
+    delete query;
     busy = false;
     vTaskDelete(nullptr);
 }
-
 }  // namespace
 
 void RegisterMusicTool() {
