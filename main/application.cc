@@ -1,5 +1,5 @@
 #include "application.h"
-#include "music/music_player.h"
+#include "features/music/music_player.h"
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "audio_codec.h"
