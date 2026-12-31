@@ -8,6 +8,7 @@
 #include <esp_mn_models.h>
 #include <esp_mn_speech_commands.h>
 #include <cJSON.h>
+#include <cmath>
 
 #define TAG "CustomWakeWord"
 
@@ -209,6 +210,26 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
         
         //hungtv
         //esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
+        // WAKE DEBUG: đo mức tín hiệu PCM đưa vào MultiNet
+        static uint32_t pcm_log_count = 0;
+
+        if (++pcm_log_count % 20 == 0) {
+            int64_t sum_sq = 0;
+            int peak = 0;
+
+            for (int i = 0; i < chunksize; i++) {
+                int v = input_buffer_[i];
+                int av = (v < 0) ? -v : v;
+
+                if (av > peak)
+                    peak = av;
+                sum_sq += (int64_t)v * v;
+            }
+
+            int rms = (int)sqrt((double)sum_sq / chunksize);
+
+            ESP_LOGI(TAG, "[WAKE-DEBUG] PCM: samples=%d, RMS=%d, PEAK=%d", chunksize, rms, peak);
+        }
 
         esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
 
