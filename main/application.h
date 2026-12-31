@@ -124,6 +124,20 @@ public:
             StartNotification(url, {NotifySubtitle{0, title}});
         });
     }
+    
+    // Dừng bài nhạc/notification hiện tại (thread-safe)
+    void StopMusicPlayback() {
+        Schedule([this]() {
+            if (GetDeviceState() == kDeviceStateNotifying) {
+                StopNotification();
+            }
+        });
+    }
+
+    // Kiểm tra NotifyPlayer đã giải phóng worker HTTP chưa
+    bool IsNotificationBusy() const {
+        return notify_player_.IsBusy();
+    }
     AudioService& GetAudioService() { return audio_service_; }
     
     /**
