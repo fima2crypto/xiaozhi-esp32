@@ -310,7 +310,20 @@ void AudioService::AudioInputTask() {
         if (bits & (AS_EVENT_WAKE_WORD_RUNNING | AS_EVENT_AUDIO_PROCESSOR_RUNNING)) {
             int samples = 160;  // 10ms
             std::vector<int16_t> data;
+          //hungtv
+            //  if (ReadAudioData(data, 16000, samples)) {
+         //       audio_engine_->Feed(std::move(data));
+          //      continue;
+          //  }
             if (ReadAudioData(data, 16000, samples)) {
+                static uint32_t mic_log_count = 0;
+
+                if (++mic_log_count % 100 == 0) {
+                    ESP_LOGI(TAG, "[WAKE-DEBUG] MIC input OK: samples=%u, wake=%d",
+                        (unsigned)data.size(),
+                        (bits & AS_EVENT_WAKE_WORD_RUNNING) != 0);
+                }
+
                 audio_engine_->Feed(std::move(data));
                 continue;
             }

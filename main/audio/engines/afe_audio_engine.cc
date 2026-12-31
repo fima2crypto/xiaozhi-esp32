@@ -269,6 +269,15 @@ void AfeAudioEngine::Feed(std::vector<int16_t>&& data) {
         return;
     }
     input_buffer_.insert(input_buffer_.end(), data.begin(), data.end());
+    //hungtv
+    static uint32_t feed_log_count = 0;
+
+    if (++feed_log_count % 100 == 0) {
+        ESP_LOGI(TAG, "[WAKE-DEBUG] AFE Feed: samples=%u, buffered=%u",
+             (unsigned)data.size(),
+             (unsigned)input_buffer_.size());
+    }
+    // hungtv end
     size_t chunk_size = afe_iface_->get_feed_chunksize(afe_data_) * codec_->input_channels();
     while (input_buffer_.size() >= chunk_size) {
         afe_iface_->feed(afe_data_, input_buffer_.data());
@@ -440,6 +449,16 @@ void AfeAudioEngine::ProcessingTask() {
             }
             continue;
         }
+
+        //hungtv
+            static uint32_t fetch_log_count = 0;
+
+            if (++fetch_log_count % 100 == 0) {
+                ESP_LOGI(TAG, "[WAKE-DEBUG] AFE Fetch OK: data_size=%u, wake_enabled=%d",
+                (unsigned)result->data_size,
+                (xEventGroupGetBits(event_group_) & kWakeWordEnabled) != 0);
+            }
+        //hugntv end
 
         EventBits_t bits = xEventGroupGetBits(event_group_);
         if (bits & kWakeWordEnabled) {

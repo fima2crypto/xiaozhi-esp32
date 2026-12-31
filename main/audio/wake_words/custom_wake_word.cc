@@ -197,8 +197,36 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
         wake_word_audio_cache_.Store(input_buffer_.data(), chunksize);
 #endif
 
-        esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
+        //hungtv
+        static uint32_t detect_log_count = 0;
+
+        if (++detect_log_count % 50 == 0) {
+            ESP_LOGI(TAG, "[WAKE-DEBUG] MultiNet detect: samples=%u, running=%d",
+             (unsigned)samples,
+             running_.load());
+        }
+        //end
         
+        //hungtv
+        //esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
+
+        esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
+
+        // DEBUG: kiểm tra trạng thái MultiNet
+        static uint32_t state_log_count = 0;
+
+        if (mn_state == ESP_MN_STATE_DETECTED) {
+            ESP_LOGW(TAG, "[WAKE-DEBUG] MultiNet STATE = DETECTED");
+
+        } else if (mn_state == ESP_MN_STATE_TIMEOUT) {
+            ESP_LOGW(TAG, "[WAKE-DEBUG] MultiNet STATE = TIMEOUT");
+
+        } else {
+            if (++state_log_count % 50 == 0) {
+                ESP_LOGI(TAG, "[WAKE-DEBUG] MultiNet STATE = DETECTING (%d)", (int)mn_state);
+            }
+        }
+        //hungtv end
         if (mn_state == ESP_MN_STATE_DETECTED) {
             esp_mn_results_t *mn_result = multinet_->get_results(multinet_model_data_);
             for (int i = 0; i < mn_result->num && running_; i++) {
@@ -209,10 +237,20 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
                     last_detected_wake_word_ = command.text;
                     running_ = false;
                     input_buffer_.clear();
-                    
+                    //hungtv
+                    //if (wake_word_detected_callback_) {
+                    //    wake_word_detected_callback_(last_detected_wake_word_);
+                    //}
+
                     if (wake_word_detected_callback_) {
+                        ESP_LOGW(TAG, "[WAKE-DEBUG] Calling wake callback: %s",
+                                 last_detected_wake_word_.c_str());
+
                         wake_word_detected_callback_(last_detected_wake_word_);
+                    } else {
+                        ESP_LOGE(TAG, "[WAKE-DEBUG] Wake callback is NULL!");
                     }
+                    //hungtv end
                 }
             }
             multinet_->clean(multinet_model_data_);
