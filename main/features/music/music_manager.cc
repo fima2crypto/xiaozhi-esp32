@@ -29,6 +29,33 @@ void PlayWhenIdle(const std::string& url, const std::string& title) {
 
         if (state == kDeviceStateIdle) {
             app.PlayMusic(url, title);
+
+            // Chờ Application thực sự bắt đầu phát nhạc
+            bool started = false;
+
+            for (int startup_wait = 0; startup_wait < 10000;
+                 startup_wait += 100) {
+                vTaskDelay(pdMS_TO_TICKS(100));
+
+                if (app.GetDeviceState() == kDeviceStateNotifying) {
+                    started = true;
+                    break;
+                }
+            }
+
+            if (!started) {
+                ESP_LOGW(TAG, "Music playback did not start");
+                return;
+            }
+
+            ESP_LOGI(TAG, "Music playback started, waiting for completion");
+
+            // Giữ busy cho đến khi nhạc kết thúc hoặc bị dừng
+            while (app.GetDeviceState() == kDeviceStateNotifying) {
+                vTaskDelay(pdMS_TO_TICKS(200));
+            }
+
+            ESP_LOGI(TAG, "Music playback finished");
             return;
         }
 
